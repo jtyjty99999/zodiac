@@ -13,6 +13,8 @@ import {
   shaSchema,
   slugSchema,
   supportStatusSchema,
+  trendScanSchema,
+  trendTrackSchema,
 } from "@/lib/validation/schemas";
 
 describe("slugSchema", () => {
@@ -186,5 +188,17 @@ describe("misc schemas", () => {
     expect(settingsSchema.safeParse({ codexCommand: "" }).success).toBe(false);
     expect(settingsSchema.safeParse({ deepseekCommand: "dsh" }).success).toBe(true);
     expect(settingsSchema.safeParse({ deepseekCommand: "dsh\u0000" }).success).toBe(false);
+  });
+
+  test("trend schemas accept only 3/7/14-day windows and a bounded key", () => {
+    expect(trendScanSchema.parse({})).toEqual({ windowDays: 7 });
+    expect(trendScanSchema.parse({ windowDays: "3" })).toEqual({ windowDays: 3 });
+    expect(trendScanSchema.safeParse({ windowDays: 14 }).success).toBe(true);
+    expect(trendScanSchema.safeParse({ windowDays: 5 }).success).toBe(false);
+    expect(trendScanSchema.safeParse({ windowDays: "week" }).success).toBe(false);
+
+    expect(trendTrackSchema.safeParse({ key: " github:owner/repo " }).success).toBe(true);
+    expect(trendTrackSchema.safeParse({ key: "   " }).success).toBe(false);
+    expect(trendTrackSchema.safeParse({ key: "x".repeat(401) }).success).toBe(false);
   });
 });

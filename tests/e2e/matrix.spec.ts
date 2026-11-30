@@ -28,6 +28,18 @@ test("search filters the matrix by feature text", async ({ page }) => {
   await expect(page.getByRole("link", { name: "流式响应循环" })).toHaveCount(0);
 });
 
+test("harness overview section summarizes every harness", async ({ page }) => {
+  await page.goto("/features");
+  const overviewSection = page.locator("section", {
+    has: page.getByRole("heading", { name: "功能概览", level: 2 }),
+  });
+  await expect(overviewSection).toBeVisible();
+  // Status and text are database-dependent; only the per-harness cards are stable.
+  for (const name of ["Codex", "OpenCode", "Pi", "Wave Agent"]) {
+    await expect(overviewSection.getByRole("heading", { name, level: 3 })).toBeVisible();
+  }
+});
+
 test("compare index exposes deep dives by module", async ({ page }) => {
   await page.goto("/compare");
   await expect(page.getByRole("heading", { name: "实现对比", level: 1 })).toBeVisible();

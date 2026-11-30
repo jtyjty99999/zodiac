@@ -18,6 +18,7 @@
 - **基线演进**：人工编辑支持状态或确认新功能候选后，自动生成带日期的基线版本与功能历史，可导出 JSON / Markdown。
 - **新功能候选**：从 feature 类提交中提炼候选，自动对其它 harness 做目录相似度与提交历史交叉检查，人工接受或驳回。
 - **功能探索**：输入一个命题，由 AI 通过只读工具自主浏览所选 harness 的本地镜像，整理每个 harness 的完整实现方案，并在多个 harness 之间横向对比，生成以分析为主、可溯源到 `path:line` 的报告并保存。引擎可在设置中四选一：Anthropic API（应用内工具循环）、本地 Claude Code CLI、本地 Codex CLI 或本地 DeepSeek Harness（均为只读模式 + 临时 worktree 快照，复用本地登录态）；AI 不可用或调用失败时回退到离线关键词检索 + Claude 综合/启发式报告。代码片段默认折叠在详情页「代码证据」中。
+- **趋势雷达**：用本地 Claude Code 联网检索最近 3/7/14 天公开网页（以及检索到的 X 链接）中讨论较多的 coding agent harness，由 AI 估算 0–100 热度、给出中文分析与实际来源链接，并补充 GitHub 星标/分叉快照。支持「全部 / 新增（未跟踪）/ 已跟踪」过滤与一键加入跟踪（不立即同步）。未直连 X API，热度是估算值，结果可能遗漏。
 
 ## 界面预览
 
@@ -52,30 +53,31 @@ pnpm sync --harness codex   # 只同步 codex
 
 ## 环境变量
 
-| 变量                  | 说明                              | 默认               |
-| --------------------- | --------------------------------- | ------------------ |
-| `ZODIAC_DATA_DIR`     | mirror、diff、数据库所在目录      | `./data`           |
-| `ZODIAC_DB_PATH`      | 直接指定 SQLite 文件路径          | `data/zodiac.db`   |
-| `ZODIAC_TZ`           | 按天归档所用时区                  | `Asia/Shanghai`    |
-| `ZODIAC_SCHEDULER`    | 设为 `off` 关闭应用内调度器       | 开启               |
-| `ZODIAC_LOCAL_ENGINE` | 设为 `off` 禁用全部本地 AI 引擎   | 开启               |
-| `ZODIAC_LOCAL_CLAUDE` | 设为 `off` 只禁用本地 Claude Code | 开启               |
-| `ANTHROPIC_API_KEY`   | 启用 Claude 增强分析              | 未设置（仅启发式） |
-| `ANTHROPIC_MODEL`     | Claude 模型 ID                    | `claude-sonnet-5`  |
-| `GITHUB_TOKEN`        | Releases API 鉴权，降低限流       | 未设置             |
+| 变量                  | 说明                                                  | 默认               |
+| --------------------- | ----------------------------------------------------- | ------------------ |
+| `ZODIAC_DATA_DIR`     | mirror、diff、数据库所在目录                          | `./data`           |
+| `ZODIAC_DB_PATH`      | 直接指定 SQLite 文件路径                              | `data/zodiac.db`   |
+| `ZODIAC_TZ`           | 按天归档所用时区                                      | `Asia/Shanghai`    |
+| `ZODIAC_SCHEDULER`    | 设为 `off` 关闭应用内调度器                           | 开启               |
+| `ZODIAC_LOCAL_ENGINE` | 设为 `off` 禁用全部本地 AI 引擎                       | 开启               |
+| `ZODIAC_LOCAL_CLAUDE` | 设为 `off` 只禁用本地 Claude Code                     | 开启               |
+| `ANTHROPIC_API_KEY`   | 启用 Claude 增强分析                                  | 未设置（仅启发式） |
+| `ANTHROPIC_MODEL`     | Claude 模型 ID                                        | `claude-sonnet-5`  |
+| `GITHUB_TOKEN`        | Releases API 鉴权；趋势雷达 GitHub 指标回退，降低限流 | 未设置             |
 
 密钥只从环境变量读取，不会写入数据库或页面。
 
 ## 目录结构
 
 ```
-src/app/                # 页面与 API 路由（概览、矩阵、对比、探索、日报、提交、候选、Harness、基线、设置）
+src/app/                # 页面与 API 路由（概览、矩阵、对比、探索、趋势雷达、日报、提交、候选、Harness、基线、设置）
 src/components/         # AppShell、矩阵、对比、Markdown、Diff、同步按钮、探索表单等组件
 src/lib/db/             # schema/migrations + repositories（harness、commit、catalog、candidate、exploration…）
 src/lib/git/            # bare mirror、git log/numstat/patch 解析、本地 grep 检索、Releases、diff 落盘
 src/lib/ingest/         # 一次同步的完整流程：抓取 → 入库 → 分析 → 日报 → 候选交叉检查
 src/lib/analysis/       # 分类、评级、启发式摘要、功能识别、可选 Claude 增强
 src/lib/explore/        # 功能探索：AI 工具循环、离线检索回退、证据与报告组装
+src/lib/trends/         # 趋势雷达：检索提示词与输出清洗、GitHub 指标富化、后台扫描、一键跟踪
 src/lib/localEngine/    # 本地引擎适配：Claude Code / Codex / DeepSeek Harness 的无头调用与探活
 src/lib/git/snapshot.ts # 只读临时 worktree 快照（供本地引擎探索与重审）
 src/lib/catalog/        # 矩阵、对比视图、基线版本、候选并入、Markdown 导出
@@ -118,7 +120,7 @@ pnpm reanalyze --harness codex      # 只重算某个 harness
 ```bash
 pnpm lint        # Biome（格式 + 规则）
 pnpm typecheck
-pnpm test        # Vitest，336 个用例，src/lib 覆盖率门槛 80%
+pnpm test        # Vitest，437 个用例，src/lib 覆盖率门槛 80%
 pnpm e2e         # Playwright，首次运行前执行 pnpm exec playwright install chromium
 ```
 

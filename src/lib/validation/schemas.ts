@@ -50,6 +50,26 @@ export function isValidRepoUrl(value: string): boolean {
   }
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control bytes in untrusted text
+const CONTROL_OR_SPACE = /[\u0000- \u007f]/;
+
+/** Public https link from untrusted model output; only ever rendered, never fetched. */
+export function sanitizeExternalUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  if (CONTROL_OR_SPACE.test(trimmed)) return null;
+
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    if (isUnsafeRepoHost(url.hostname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export const repoUrlSchema = z
   .string()
   .trim()
@@ -191,6 +211,20 @@ export const settingsSchema = z
     deepseekCommand: localCommandField("DeepSeek Harness"),
   })
   .refine((value) => Object.keys(value).length > 0, "没有需要更新的字段");
+
+/** Trend scans accept 3/7/14 days; strings from query-style clients are coerced. */
+export const trendWindowDaysSchema = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() !== "" ? Number(value) : value),
+  z.union([z.literal(3), z.literal(7), z.literal(14)]),
+);
+
+export const trendScanSchema = z.object({
+  windowDays: trendWindowDaysSchema.optional().default(7),
+});
+
+export const trendTrackSchema = z.object({
+  key: z.string().trim().min(1).max(400),
+});
 
 export const commitFilterSchema = z.object({
   harnessId: z.coerce.number().int().positive().optional(),

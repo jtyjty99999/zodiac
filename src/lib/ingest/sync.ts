@@ -74,6 +74,34 @@ const ORPHAN_GRACE_MS = 5 * 60_000;
 // How often a running sync refreshes its heartbeat while it works.
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
+/**
+ * Keeps reserved-but-still-queued runs alive while earlier jobs run. Without
+ * this, a run waiting behind a slow sync never refreshes its heartbeat, so the
+ * scheduler (or a sync started from another module instance/process) can
+ * mistake it for a run left behind by a crashed process and reclaim it.
+ */
+export function startQueuedHeartbeat(
+  db: Db,
+  runIds: number[],
+  intervalMs: number = HEARTBEAT_INTERVAL_MS,
+): () => void {
+  if (runIds.length === 0) return () => {};
+  const timer = setInterval(() => {
+    for (const runId of runIds) {
+      try {
+        touchSyncRun(db, runId);
+      } catch (error) {
+        console.warn(
+          `[zodiac] queued heartbeat failed for run ${runId}:`,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+  }, intervalMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 export interface BeginSyncResult {
   status: "started" | "already-running";
   harness: Harness;
@@ -419,6 +447,51 @@ export async function runSyncRun(
     clearInterval(heartbeat);
     activeRuns.delete(run.id);
   }
+}
+
+export interface SyncJob {
+  harness: Harness;
+  run: SyncRun;
+}
+
+/**
+ * Executes runs reserved by `beginSyncRun` sequentially, keeping the queued
+ * runs' heartbeats fresh until their turn comes so another trigger cannot
+ * reclaim them as orphans.
+ */
+export async function runSyncQueue(
+  db: Db,
+  jobs: SyncJob[],
+  options: SyncOptions = {},
+): Promise<SyncReport[]> {
+  const stopHeartbeat = startQueuedHeartbeat(
+    db,
+    jobs.map((job) => job.run.id),
+  );
+  const reports: SyncReport[] = [];
+  try {
+    for (const job of jobs) {
+      try {
+        reports.push(await runSyncRun(db, job.harness, job.run, options));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[zodiac] sync failed for ${job.harness.slug}:`, message);
+        reports.push({
+          status: "failed",
+          harnessId: job.harness.id,
+          runId: job.run.id,
+          newCommits: 0,
+          newReleases: 0,
+          analyzed: 0,
+          aiUsed: 0,
+          error: message,
+        });
+      }
+    }
+  } finally {
+    stopHeartbeat();
+  }
+  return reports;
 }
 
 export async function syncAllHarnesses(
