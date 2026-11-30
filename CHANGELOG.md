@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-11-30
+
+### feat: 新增 harness 功能概览与趋势雷达（本次提交）
+
+- **Harness 功能概览**：功能矩阵页为每个 harness 生成一张「功能概览」卡——AI 读取代码快照，总结该 harness 的定位与差异化实现；`path:line` 引用回到镜像逐一校验后转成固定 commit SHA 的 GitHub 链接，失效引用退化为代码片段。迁移 v5 新增 `harness_overviews`；后台生成（202 + 轮询）、每 harness 单飞、失败保留上一次成功文本。关键文件：`src/lib/overview/`（`generate.ts`、`prompt.ts`、`links.ts`、`run.ts`、`context.ts`）、`src/lib/db/repositories/harnessOverviews.ts`、`src/app/api/harnesses/[id]/overview/route.ts`、`src/components/HarnessOverviewSection.tsx`、`src/components/HarnessOverviewButton.tsx`。
+- **同步队列与 mirror 稳定性**：多 harness 手动同步改为 `runSyncQueue` 串行执行，并为排队中的 run 持续刷新心跳，避免被调度器误判为僵尸运行；`git fetch` 改用 `--no-tags` 并区分超时错误，避免大仓库的 tag 枚举拖垮增量同步。`src/lib/ingest/sync.ts`、`src/lib/git/mirror.ts`、`src/app/api/sync/route.ts`。
+- **趋势雷达 · 新页面 `/trends`**：侧边栏「趋势雷达」入口。用本地 Claude Code 的 WebSearch / WebFetch 扫描最近 3 / 7 / 14 天的公开讨论，AI 输出 0–100 估算热度、中文分析、可观察的 `heatReasons` 与实际来源链接；补充 GitHub 星标 / 分叉快照。关键文件：`src/app/trends/page.tsx`、`src/components/TrendScanBar.tsx`、`src/components/TrendReportView.tsx`、`src/components/TrendTrackButton.tsx`、`src/components/TrendHistory.tsx`。
+- **后台扫描与历史**：迁移 v6 新增 `trend_reports`；全局单飞（进程内 active 集合 + partial unique index），`after()` 异步执行，页面轮询续接；15 分钟内未完成的行不会误回收，过期行标为失败；保留最近 30 条历史。关键文件：`src/lib/trends/run.ts`、`src/lib/db/repositories/trendReports.ts`。
+- **检索与清洗**：固定 `claude-code` 引擎（其他引擎没有联网工具），提示词要求多轮搜索、只用实际见到的 URL、禁止编造互动数；输出经手工归一化：长度截断、分数 clamp、仓库 URL 过 `isValidRepoUrl`（防 SSRF）、来源链接仅允许公网 https（`sanitizeExternalUrl`）、无有效链接的条目丢弃、Orca 条目过滤。关键文件：`src/lib/trends/prompt.ts`（含 `normalizeTrendItems`）、`src/lib/validation/schemas.ts`。
+- **GitHub 指标富化**：从解析出的 owner/repo 拼固定 URL，优先 `ungh.cc`，失败且存在 `GITHUB_TOKEN` 时回退 GitHub API；8 秒超时、并发 4、失败不阻塞报告。`src/lib/trends/github.ts`。
+- **一键加入跟踪**：`POST /api/trends/[id]/track` 只接受条目 key，从数据库快照取仓库；按仓库幂等、slug 冲突加后缀、分支取默认分支、不触发同步。`src/lib/trends/track.ts`。
+- **过滤与诚实性**：报告支持「全部 / 新增 / 已跟踪」三视图（服务端过滤并显示计数）；页面明确说明未直连 X API、热度为 AI 估算、GitHub 指标为快照；AI 摘要按纯文本渲染。
+- **测试与文档**：新增 `tests/unit/trend-*.test.ts`、`tests/integration/trend-*.test.ts` 与 `tests/e2e/trends.spec.ts`；README、`docs/usage.md`（新增第 13 节）、`.env.example` 同步说明。
+
+---
+
 ## 2026-11-20
 
 ### feat: AI 引擎支持本地 Codex 与 DeepSeek Harness（本次提交）

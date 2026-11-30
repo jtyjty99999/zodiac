@@ -287,4 +287,55 @@ CREATE INDEX IF NOT EXISTS idx_feature_audits_feature ON feature_audits(feature_
 CREATE INDEX IF NOT EXISTS idx_feature_audits_status ON feature_audits(status, created_at);
 `,
   },
+  {
+    version: 5,
+    name: "harness_overviews",
+    // One AI-written differentiation summary per harness, with the code
+    // revision it was generated from so its inline GitHub links stay stable.
+    // A failed regeneration keeps the previous text; only status/error change.
+    sql: `
+CREATE TABLE IF NOT EXISTS harness_overviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  harness_id INTEGER NOT NULL UNIQUE REFERENCES harnesses(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'running',
+  engine TEXT,
+  rev TEXT,
+  overview_md TEXT,
+  evidence TEXT,
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_harness_overviews_status
+  ON harness_overviews(status, started_at);
+`,
+  },
+  {
+    version: 6,
+    name: "trend_reports",
+    // One row per external trend scan. Items are a JSON snapshot because a
+    // report is immutable and never queried item-by-item. The partial unique
+    // index makes "at most one running scan" a database guarantee, not only a
+    // process-local one.
+    sql: `
+CREATE TABLE IF NOT EXISTS trend_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  status TEXT NOT NULL DEFAULT 'running',
+  window_days INTEGER NOT NULL DEFAULT 7,
+  engine TEXT NOT NULL DEFAULT 'claude-code',
+  items TEXT NOT NULL DEFAULT '[]',
+  error TEXT,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_trend_reports_one_running
+  ON trend_reports(status) WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS idx_trend_reports_status_started
+  ON trend_reports(status, started_at);
+CREATE INDEX IF NOT EXISTS idx_trend_reports_started
+  ON trend_reports(started_at DESC, id DESC);
+`,
+  },
 ];

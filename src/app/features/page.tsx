@@ -1,7 +1,9 @@
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
+import HarnessOverviewSection from "@/components/HarnessOverviewSection";
 import { EmptyState, PageHeader, StatCard, SupportBadge } from "@/components/ui";
 import { getMatrix } from "@/lib/catalog/matrix";
+import { listHarnessOverviews } from "@/lib/db/repositories/harnessOverviews";
 
 export const metadata = { title: "功能矩阵" };
 
@@ -18,6 +20,7 @@ export default async function FeaturesPage({
 }) {
   const params = await searchParams;
   const matrix = getMatrix();
+  const overviews = listHarnessOverviews();
   const query = (params.q ?? "").trim().toLowerCase();
   const moduleFilter = params.module ?? "";
   const onlyDiff = params.diff === "1";
@@ -119,6 +122,8 @@ export default async function FeaturesPage({
           </span>
         ))}
       </div>
+
+      <HarnessOverviewSection harnesses={matrix.harnesses} overviews={overviews} />
 
       {rowsByModule.length === 0 ? (
         <EmptyState title="没有匹配的功能点" hint="调整搜索词或清空筛选条件。" />

@@ -21,6 +21,8 @@ const EXPECTED_TABLES = [
   "settings",
   "explorations",
   "feature_audits",
+  "harness_overviews",
+  "trend_reports",
 ];
 
 describe("migrate", () => {
@@ -76,5 +78,15 @@ describe("migrate", () => {
     );
     insert.run(harnessId);
     expect(() => insert.run(harnessId)).toThrow(/UNIQUE constraint failed/);
+  });
+
+  test("enforces a single running trend report", () => {
+    const db = openDatabase(":memory:");
+    migrate(db);
+    const insert = db.prepare(
+      "INSERT INTO trend_reports (status, window_days, started_at, updated_at) VALUES ('running', 7, 'x', 'x')",
+    );
+    insert.run();
+    expect(() => insert.run()).toThrow(/UNIQUE constraint failed/);
   });
 });

@@ -192,6 +192,83 @@ export interface CatalogVersion {
 export type FeatureAuditStatus = "running" | "success" | "failed";
 export type FeatureAuditEngine = "claude" | "claude-code" | "codex" | "deepseek";
 
+export type HarnessOverviewStatus = "running" | "success" | "failed";
+
+export interface HarnessOverview {
+  id: number;
+  harnessId: number;
+  status: HarnessOverviewStatus;
+  engine: FeatureAuditEngine | null;
+  /** Commit SHA the overview was generated from; GitHub links use it. */
+  rev: string | null;
+  overviewMd: string | null;
+  /** Verified `path:line` citations, one per entry. */
+  evidence: string[];
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  /** When the current text was generated (unchanged by failed attempts). */
+  updatedAt: string;
+}
+
+export type TrendReportStatus = "running" | "success" | "failed";
+export type TrendWindowDays = 3 | 7 | 14;
+export type TrendEngine = "claude-code";
+export type TrendLinkKind = "x" | "github" | "web";
+
+export interface TrendLink {
+  url: string;
+  title: string;
+  /** Derived from the URL host on the server; the model does not supply it. */
+  kind: TrendLinkKind;
+}
+
+export interface TrendGithubStats {
+  stars: number;
+  forks: number;
+  pushedAt: string | null;
+  defaultBranch: string | null;
+}
+
+export interface TrendItem {
+  /** Stable identity: `github:owner/repo`, `repo:<host><path>` or `name:<slug>`. */
+  key: string;
+  name: string;
+  /** Validated repository URL; null means the item cannot be tracked. */
+  repoUrl: string | null;
+  summary: string;
+  /** 0–100 estimate from public-web discussion signals. */
+  heatScore: number;
+  /** Observable reasons behind the score. */
+  heatReasons: string[];
+  /** At least one link is required for an item to be kept. */
+  links: TrendLink[];
+  github: TrendGithubStats | null;
+}
+
+export interface TrendReport {
+  id: number;
+  status: TrendReportStatus;
+  windowDays: TrendWindowDays;
+  engine: TrendEngine;
+  items: TrendItem[];
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  updatedAt: string;
+}
+
+export interface TrendReportSummary {
+  id: number;
+  status: TrendReportStatus;
+  windowDays: TrendWindowDays;
+  engine: TrendEngine;
+  itemCount: number;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 export interface FeatureAudit {
   id: number;
   featureId: number;

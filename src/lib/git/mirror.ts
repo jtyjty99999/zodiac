@@ -26,13 +26,14 @@ export interface GitRunOptions {
 }
 
 export function runGit(args: string[], options: GitRunOptions = {}): Promise<GitResult> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
     execFile(
       "git",
       args,
       {
         cwd: options.cwd,
-        timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        timeout: timeoutMs,
         maxBuffer: MAX_BUFFER,
         env: {
           ...process.env,
@@ -52,7 +53,7 @@ export function runGit(args: string[], options: GitRunOptions = {}): Promise<Git
             resolve({ stdout: stdout.toString(), stderr: stderr.toString() });
             return;
           }
-          const detail = stderr?.trim() || error.message;
+          const detail = describeGitFailure(error, stderr.toString(), timeoutMs);
           reject(new Error(`git ${args.slice(0, 3).join(" ")} failed: ${detail.slice(0, 2000)}`));
           return;
         }
@@ -60,6 +61,26 @@ export function runGit(args: string[], options: GitRunOptions = {}): Promise<Git
       },
     );
   });
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && (error as { killed?: unknown }).killed === true
+  );
+}
+
+/**
+ * Turns an execFile failure into a message that names the real cause. A timed
+ * out child is killed before git can print anything to stderr, so without this
+ * the run only records "Command failed" and the timeout is invisible.
+ */
+export function describeGitFailure(error: unknown, stderr: string, timeoutMs: number): string {
+  if (isTimeoutError(error)) {
+    return `timed out after ${Math.round(timeoutMs / 1000)}s`;
+  }
+  const stderrDetail = stderr.trim();
+  if (stderrDetail) return stderrDetail;
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function mirrorPath(slug: string): string {
@@ -141,23 +162,31 @@ export async function ensureMirror(input: MirrorInput): Promise<MirrorInfo> {
     await runGit(["--git-dir", dir, "remote", "set-url", "origin", input.repoUrl]);
   }
 
-  await runGit(
-    [
-      "--git-dir",
-      dir,
-      "fetch",
-      "--prune",
-      "--tags",
-      "--depth",
-      String(depth),
-      "origin",
-      `+refs/heads/${input.branch}:refs/heads/${input.branch}`,
-    ],
-    { env: gitEnv },
-  );
+  await runGit(mirrorFetchArgs(dir, input.branch, depth), { env: gitEnv });
 
   const headSha = await revParse(dir, input.branch);
   return { dir, headSha, cloned: false };
+}
+
+/**
+ * Builds the incremental fetch without `--tags`: repos like openai/codex have
+ * thousands of tags, and asking the server for all of them enumerates every
+ * tag's history, turning a small delta into a hundreds-of-megabytes download
+ * that cannot finish inside the fetch timeout. Releases still come from the
+ * GitHub API, with any already-local tags as the offline fallback.
+ */
+export function mirrorFetchArgs(dir: string, branch: string, depth: number): string[] {
+  return [
+    "--git-dir",
+    dir,
+    "fetch",
+    "--prune",
+    "--no-tags",
+    "--depth",
+    String(depth),
+    "origin",
+    `+refs/heads/${branch}:refs/heads/${branch}`,
+  ];
 }
 
 export async function revParse(dir: string, branch: string): Promise<string> {

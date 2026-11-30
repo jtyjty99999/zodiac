@@ -4,7 +4,7 @@ import { getHarnessById, listHarnesses } from "@/lib/db/repositories/harnesses";
 import { listRunningSyncRuns, listSyncRuns } from "@/lib/db/repositories/syncRuns";
 import { apiError, apiOk, serverError } from "@/lib/http/responses";
 import { guardMutation, readJsonBody } from "@/lib/http/routeHelpers";
-import { beginSyncRun, runSyncRun } from "@/lib/ingest/sync";
+import { beginSyncRun, runSyncQueue } from "@/lib/ingest/sync";
 import type { Harness, SyncRun } from "@/lib/types";
 import { syncRequestSchema } from "@/lib/validation/schemas";
 
@@ -67,16 +67,7 @@ export async function POST(request: Request) {
       // after() keeps the background work alive past the 202 response; a plain
       // floating promise can be cancelled when the request scope ends.
       after(async () => {
-        for (const job of jobs) {
-          try {
-            await runSyncRun(db, job.harness, job.run, { trigger: "manual", analyze });
-          } catch (error) {
-            console.error(
-              `[zodiac] manual sync failed for ${job.harness.slug}:`,
-              error instanceof Error ? error.message : String(error),
-            );
-          }
-        }
+        await runSyncQueue(db, jobs, { trigger: "manual", analyze });
       });
     }
 

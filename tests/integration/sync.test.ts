@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { listCandidates } from "@/lib/db/repositories/candidates";
 import { listCommits } from "@/lib/db/repositories/commits";
 import { getDailyReport } from "@/lib/db/repositories/daily";
@@ -7,11 +7,12 @@ import { listReleases } from "@/lib/db/repositories/releases";
 import {
   finishSyncRun,
   getRunningSyncRun,
+  getSyncRun,
   listSyncRuns,
   startSyncRun,
 } from "@/lib/db/repositories/syncRuns";
 import { readDiff } from "@/lib/git/storage";
-import { syncHarness } from "@/lib/ingest/sync";
+import { beginSyncRun, runSyncQueue, startQueuedHeartbeat, syncHarness } from "@/lib/ingest/sync";
 import { appendCommit, createTempRepo, makeDb } from "./helpers";
 
 const demoCommit = {
@@ -209,6 +210,61 @@ describe("syncHarness", () => {
     expect(report.status).toBe("already-running");
     expect(getRunningSyncRun(db, harness.id)?.id).toBe(run.id);
     finishSyncRun(db, run.id, "success");
+  });
+
+  test("refreshes the heartbeat of runs waiting in the queue", () => {
+    vi.useFakeTimers();
+    try {
+      const db = makeDb();
+      const { harness } = createHarness(db, {
+        slug: "demo",
+        name: "Demo",
+        repoUrl: "file:///demo",
+      });
+      const run = startSyncRun(db, harness.id, "manual")!;
+
+      const stop = startQueuedHeartbeat(db, [run.id], 30_000);
+      vi.advanceTimersByTime(6 * 60_000);
+      stop();
+
+      const refreshed = getSyncRun(db, run.id)!;
+      expect(Date.parse(refreshed.heartbeatAt ?? "")).toBeGreaterThan(
+        Date.parse(run.heartbeatAt ?? ""),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("runs reserved jobs one at a time without reclaiming the queued ones", async () => {
+    const repoA = createTempRepo([demoCommit]);
+    const repoB = createTempRepo([demoCommit]);
+    const db = makeDb();
+    const { harness: alpha } = createHarness(db, {
+      slug: "alpha",
+      name: "Alpha",
+      repoUrl: repoA.url,
+      backfillDays: 30,
+    });
+    const { harness: beta } = createHarness(db, {
+      slug: "beta",
+      name: "Beta",
+      repoUrl: repoB.url,
+      backfillDays: 30,
+    });
+
+    const jobs = [alpha, beta].map((harness) => {
+      const begin = beginSyncRun(db, harness.id, "manual");
+      expect(begin.status).toBe("started");
+      return { harness: begin.harness, run: begin.run! };
+    });
+
+    const reports = await runSyncQueue(db, jobs, { trigger: "manual", allowLocalRepo: true });
+
+    expect(reports.map((report) => report.status)).toEqual(["success", "success"]);
+    expect(listSyncRuns(db, alpha.id)[0].status).toBe("success");
+    expect(listSyncRuns(db, beta.id)[0].status).toBe("success");
+    expect(getRunningSyncRun(db, beta.id)).toBeNull();
   });
 
   test("throws for unknown harnesses", async () => {
