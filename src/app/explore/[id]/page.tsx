@@ -120,7 +120,18 @@ export default async function ExplorationDetailPage({
       <PageHeader
         title={exploration.proposition}
         description={`${ENGINE_LABELS[exploration.engine]} · ${exploration.harnessIds.length} 个 harness · 创建于 ${exploration.createdAt.slice(0, 16).replace("T", " ")}`}
-        actions={isRunning ? undefined : <ExplorationActions explorationId={exploration.id} />}
+        actions={
+          isRunning ? undefined : (
+            <>
+              {exploration.status === "success" && exploration.reportMd ? (
+                <Link href={`/writings?source=${exploration.id}`} className="btn">
+                  基于此探索写作
+                </Link>
+              ) : null}
+              <ExplorationActions explorationId={exploration.id} />
+            </>
+          )
+        }
       />
 
       {isRunning ? (

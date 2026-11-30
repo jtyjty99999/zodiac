@@ -338,4 +338,54 @@ CREATE INDEX IF NOT EXISTS idx_trend_reports_started
   ON trend_reports(started_at DESC, id DESC);
 `,
   },
+  {
+    version: 7,
+    name: "writings",
+    // A writing job turns a topic or a finished exploration into a social
+    // article. At most one generation runs at a time (local CLI work is heavy);
+    // each writing has a persisted AI-edit conversation, one turn at a time.
+    sql: `
+CREATE TABLE IF NOT EXISTS writings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  status TEXT NOT NULL DEFAULT 'running',
+  topic TEXT NOT NULL,
+  source_exploration_id INTEGER REFERENCES explorations(id) ON DELETE SET NULL,
+  harness_ids TEXT NOT NULL DEFAULT '[]',
+  extra_instructions TEXT,
+  prompt_snapshot TEXT NOT NULL,
+  engine TEXT NOT NULL DEFAULT 'claude-code',
+  title TEXT,
+  dek TEXT,
+  content_md TEXT,
+  social_json TEXT,
+  sources_json TEXT NOT NULL DEFAULT '[]',
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_writings_one_running
+  ON writings(status) WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS idx_writings_created
+  ON writings(created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS writing_edits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  writing_id INTEGER NOT NULL REFERENCES writings(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'running',
+  instruction TEXT NOT NULL,
+  summary TEXT,
+  result_json TEXT,
+  engine TEXT NOT NULL DEFAULT 'claude-code',
+  error TEXT,
+  applied_at TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_writing_edits_one_running
+  ON writing_edits(writing_id) WHERE status = 'running';
+CREATE INDEX IF NOT EXISTS idx_writing_edits_writing
+  ON writing_edits(writing_id, created_at DESC, id DESC);
+`,
+  },
 ];

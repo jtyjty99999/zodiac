@@ -393,3 +393,76 @@ export interface Exploration {
   createdAt: string;
   finishedAt: string | null;
 }
+
+export type WritingStatus = "running" | "success" | "failed";
+export type WritingEngine = "claude-code";
+export type WritingEditStatus = "running" | "success" | "failed";
+
+export interface WritingSource {
+  title: string;
+  url: string;
+}
+
+export interface WritingSocial {
+  summary: string;
+  thread: string[];
+}
+
+export interface WritingDraft {
+  title: string;
+  dek: string;
+  contentMd: string;
+  social: WritingSocial;
+  sources: WritingSource[];
+}
+
+export interface Writing {
+  id: number;
+  status: WritingStatus;
+  topic: string;
+  sourceExplorationId: number | null;
+  harnessIds: number[];
+  extraInstructions: string | null;
+  promptSnapshot: string;
+  engine: WritingEngine;
+  title: string | null;
+  dek: string | null;
+  contentMd: string | null;
+  social: WritingSocial | null;
+  sources: WritingSource[];
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+/** List row without the large article/social/sources payloads. */
+export interface WritingSummary {
+  id: number;
+  status: WritingStatus;
+  topic: string;
+  sourceExplorationId: number | null;
+  harnessIds: number[];
+  engine: WritingEngine;
+  title: string | null;
+  dek: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface WritingEdit {
+  id: number;
+  writingId: number;
+  status: WritingEditStatus;
+  instruction: string;
+  summary: string | null;
+  /** Full proposed draft; null in list queries. */
+  result: WritingDraft | null;
+  engine: WritingEngine;
+  error: string | null;
+  appliedAt: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}

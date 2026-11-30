@@ -8,6 +8,17 @@
 
 ## 2026-11-30
 
+### feat: 新增技术写作，基于命题或探索生成技术科普文章
+
+- **新页面 `/writings` 与 `/writings/[id]`**：侧边栏新增「写作」入口；可从命题直接发起，也可在成功探索详情页点「基于此探索写作」，预填命题并锁定 harness 范围。
+- **复用探索证据链**：从探索发起时注入原报告、功能支持矩阵、代码证据文件与实现细节摘录，无需重新检索代码；命题模式则用关键词匹配功能目录并补充 harness 概览。上下文统一截断，全程排除 Orca。
+- **固定本地 Claude Code 生成**：写作与 AI 改稿都使用本地 Claude Code 的 WebSearch / WebFetch 联网补充使用场景、资料与 https 配图；空临时目录执行，结束后清理；禁用本地引擎时接口返回 503 与可读提示。
+- **文章与社交文案**：输出标题、导语、Markdown 长文、社交摘要与 3–8 条 Thread、来源列表；生成时快照可编辑的风格提示词，事实与安全硬规则固定在服务端。
+- **AI 对话改稿**：每篇文章单飞一条编辑任务，持久保存对话；改稿先返回完整新稿预览，点「应用到草稿」只更新编辑器状态，仍需手动保存。最近若干轮的要求与改动说明会带入下一轮。
+- **安全渲染**：新增 `ArticleMarkdown` 与 `MermaidDiagram`，不渲染模型原始 HTML；图片与来源仅允许公网 https，非法图片降级为图注；Mermaid 使用 `securityLevel: "strict"`，仅允许简单流程图/时序图，失败降级为代码；来源链接只展示、不抓取。
+- **数据与后台任务**：迁移 v7 新增 `writings`（全局一条 running）与 `writing_edits`（每篇文章一条 running）；`after()` 后台生成 + 轮询续接，stale 回收与 active 集合双重防重；删除文章级联清理对话。
+- **测试与文档**：新增归一化、上下文、生成、后台任务、仓储与迁移测试，以及写作 E2E；README、`docs/usage.md`（新增第 14 节）、`.env.example` 同步说明。
+
 ### feat: 新增 harness 功能概览与趋势雷达（本次提交）
 
 - **Harness 功能概览**：功能矩阵页为每个 harness 生成一张「功能概览」卡——AI 读取代码快照，总结该 harness 的定位与差异化实现；`path:line` 引用回到镜像逐一校验后转成固定 commit SHA 的 GitHub 链接，失效引用退化为代码片段。迁移 v5 新增 `harness_overviews`；后台生成（202 + 轮询）、每 harness 单飞、失败保留上一次成功文本。关键文件：`src/lib/overview/`（`generate.ts`、`prompt.ts`、`links.ts`、`run.ts`、`context.ts`）、`src/lib/db/repositories/harnessOverviews.ts`、`src/app/api/harnesses/[id]/overview/route.ts`、`src/components/HarnessOverviewSection.tsx`、`src/components/HarnessOverviewButton.tsx`。

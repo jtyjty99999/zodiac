@@ -23,6 +23,8 @@ const EXPECTED_TABLES = [
   "feature_audits",
   "harness_overviews",
   "trend_reports",
+  "writings",
+  "writing_edits",
 ];
 
 describe("migrate", () => {
@@ -88,5 +90,32 @@ describe("migrate", () => {
     );
     insert.run();
     expect(() => insert.run()).toThrow(/UNIQUE constraint failed/);
+  });
+
+  test("enforces a single running writing", () => {
+    const db = openDatabase(":memory:");
+    migrate(db);
+    const insert = db.prepare(
+      "INSERT INTO writings (status, topic, prompt_snapshot, created_at, updated_at) VALUES ('running', 'topic', 'prompt', 'x', 'x')",
+    );
+    insert.run();
+    expect(() => insert.run()).toThrow(/UNIQUE constraint failed/);
+  });
+
+  test("enforces a single running edit per writing", () => {
+    const db = openDatabase(":memory:");
+    migrate(db);
+    const writingId = Number(
+      db
+        .prepare(
+          "INSERT INTO writings (status, topic, prompt_snapshot, created_at, updated_at) VALUES ('success', 'topic', 'prompt', 'x', 'x')",
+        )
+        .run().lastInsertRowid,
+    );
+    const insert = db.prepare(
+      "INSERT INTO writing_edits (writing_id, status, instruction, created_at) VALUES (?, 'running', '改一下', 'x')",
+    );
+    insert.run(writingId);
+    expect(() => insert.run(writingId)).toThrow(/UNIQUE constraint failed/);
   });
 });
