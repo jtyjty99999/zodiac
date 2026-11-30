@@ -1,7 +1,19 @@
 import { z } from "zod";
 import { isValidLocalCommand, LOCAL_COMMAND_MAX_LENGTH } from "../explore/engineSettings";
+import { isUnsafeExternalHost } from "../http/urlSafety";
 import { COMMIT_CATEGORIES } from "../types";
 import { isTimezone } from "../utils/time";
+import {
+  MAX_CONTENT_CHARS,
+  MAX_DEK_CHARS,
+  MAX_POST_CHARS,
+  MAX_SOCIAL_SUMMARY,
+  MAX_THREAD_POSTS,
+  MAX_TITLE_CHARS,
+  WRITING_PROMPT_MAX_CHARS,
+} from "../writings/prompt";
+
+export { sanitizeExternalUrl } from "../http/urlSafety";
 
 export const slugSchema = z
   .string()
@@ -14,20 +26,6 @@ export const daySchema = z
   .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), "无效日期");
 
 const REPO_URL_PROTOCOLS = new Set(["https:", "ssh:"]);
-const LOCAL_HOST_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa"];
-
-// Repo URLs are fetched by the server, so loopback/private targets and raw IP
-// literals are refused to keep the sync pipeline from acting as an SSRF proxy.
-function isUnsafeRepoHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!host.includes(".")) return true;
-  if (host === "localhost" || LOCAL_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
-    return true;
-  }
-  // IPv4 literal (including metadata addresses like 169.254.169.254) or IPv6.
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":")) return true;
-  return false;
-}
 
 export function isValidRepoUrl(value: string): boolean {
   const url = value.trim();
@@ -37,36 +35,16 @@ export function isValidRepoUrl(value: string): boolean {
   const scp = /^git@([A-Za-z0-9.-]+):([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/;
   if (url.startsWith("git@")) {
     const match = scp.exec(url);
-    return match !== null && !isUnsafeRepoHost(match[1]);
+    return match !== null && !isUnsafeExternalHost(match[1]);
   }
 
   try {
     const parsed = new URL(url);
     if (!REPO_URL_PROTOCOLS.has(parsed.protocol)) return false;
-    if (isUnsafeRepoHost(parsed.hostname)) return false;
+    if (isUnsafeExternalHost(parsed.hostname)) return false;
     return /^\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/?$/.test(parsed.pathname);
   } catch {
     return false;
-  }
-}
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects control bytes in untrusted text
-const CONTROL_OR_SPACE = /[\u0000- \u007f]/;
-
-/** Public https link from untrusted model output; only ever rendered, never fetched. */
-export function sanitizeExternalUrl(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 500) return null;
-  if (CONTROL_OR_SPACE.test(trimmed)) return null;
-
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol !== "https:") return null;
-    if (url.username || url.password) return null;
-    if (isUnsafeRepoHost(url.hostname)) return null;
-    return url.href;
-  } catch {
-    return null;
   }
 }
 
@@ -224,6 +202,56 @@ export const trendScanSchema = z.object({
 
 export const trendTrackSchema = z.object({
   key: z.string().trim().min(1).max(400),
+});
+
+export const writingCreateSchema = z.object({
+  topic: z.string().trim().min(5, "命题至少 5 个字符").max(600, "命题最多 600 个字符"),
+  sourceExplorationId: z.coerce.number().int().positive().nullable().optional(),
+  harnessIds: z.array(z.coerce.number().int().positive()).max(20).optional(),
+  extraInstructions: z.string().trim().max(2_000, "额外要求最多 2000 个字符").nullable().optional(),
+});
+
+const writingSocialSchema = z.object({
+  summary: z.string().trim().max(MAX_SOCIAL_SUMMARY),
+  thread: z.array(z.string().trim().max(MAX_POST_CHARS)).max(MAX_THREAD_POSTS),
+});
+
+export const writingPatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(MAX_TITLE_CHARS).optional(),
+    dek: z.string().trim().max(MAX_DEK_CHARS).optional(),
+    contentMd: z.string().trim().min(400).max(MAX_CONTENT_CHARS).optional(),
+    social: writingSocialSchema.optional(),
+    sources: z
+      .array(
+        z.object({
+          title: z.string().max(200),
+          url: z.string().max(500),
+        }),
+      )
+      .max(50)
+      .optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, "没有需要更新的字段");
+
+export const writingEditSchema = z.object({
+  instruction: z
+    .string()
+    .trim()
+    .min(2, "修改要求至少 2 个字符")
+    .max(2_000, "修改要求最多 2000 个字符"),
+});
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejects invisible control bytes in prompts
+const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+export const writingPromptSchema = z.object({
+  prompt: z
+    .string()
+    .trim()
+    .min(100, "写作提示词至少 100 个字符")
+    .max(WRITING_PROMPT_MAX_CHARS, `写作提示词最多 ${WRITING_PROMPT_MAX_CHARS} 个字符`)
+    .refine((value) => !CONTROL_CHARS.test(value), "提示词包含不可见控制字符"),
 });
 
 export const commitFilterSchema = z.object({

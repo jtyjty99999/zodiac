@@ -316,6 +316,54 @@ body {
     border-top: 1px solid var(--z-line);
     margin: 1.2em 0;
   }
+  .prose-zodiac img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--z-line);
+  }
+  .prose-zodiac figure {
+    margin: 1em 0;
+  }
+  .prose-zodiac figcaption {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--z-muted);
+    text-align: center;
+  }
+  .prose-zodiac .md-image-invalid {
+    color: var(--z-warning);
+    font-size: 12px;
+  }
+}
+
+.mermaid-diagram {
+  margin: 1em 0;
+  overflow-x: auto;
+  border: 1px solid var(--z-line);
+  border-radius: 10px;
+  background: var(--z-surface-2);
+  padding: 12px;
+  text-align: center;
+}
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+.mermaid-loading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--z-muted);
+}
+.mermaid-fallback {
+  border: 1px solid var(--z-warning);
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--z-warning);
 }
 
 .diff-view {
